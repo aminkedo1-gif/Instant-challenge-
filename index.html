@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Instant Challenge+</title>
+<style>
+body{
+  margin:0;
+  font-family:Arial;
+  background:linear-gradient(180deg,#070814,#0b0c1f);
+  color:white;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  height:100vh;
+}
+
+#app{
+  width:340px;
+  background:#12142a;
+  border-radius:18px;
+  padding:18px;
+  box-shadow:0 0 30px rgba(0,255,255,0.15);
+  text-align:center;
+}
+
+h1{ font-size:20px; margin:5px 0; }
+
+button{
+  width:100%;
+  padding:12px;
+  margin:6px 0;
+  border:none;
+  border-radius:12px;
+  font-weight:bold;
+  background:#00e5ff;
+  cursor:pointer;
+}
+
+button:active{ transform:scale(0.97); }
+
+#screen{
+  margin-top:12px;
+  height:140px;
+  border-radius:12px;
+  background:#1b1e3a;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-size:16px;
+  padding:10px;
+  transition:0.2s;
+}
+
+.small{
+  font-size:12px;
+  opacity:0.7;
+}
+</style>
+</head>
+<body>
+
+<div id="app">
+  <h1>⚡ Instant Challenge+</h1>
+
+  <div class="small" id="streak"></div>
+  <div class="small" id="best"></div>
+
+  <button onclick="startGame('reaction')">Reaction Test</button>
+  <button onclick="startGame('tap')">Tap Rush</button>
+  <button onclick="startGame('memory')">Memory Chain</button>
+
+  <div id="screen">Pick a challenge</div>
+</div>
+
+<script>
+const screen = document.getElementById("screen");
+
+// ---------------- SOUND ----------------
+function beep(freq, time){
+  let ctx = new (window.AudioContext || window.webkitAudioContext)();
+  let osc = ctx.createOscillator();
+  let gain = ctx.createGain();
+
+  osc.frequency.value = freq;
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+
+  osc.start();
+  gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + time);
+  osc.stop(ctx.currentTime + time);
+}
+
+// ---------------- DAILY SYSTEM ----------------
+function getDayKey(){
+  let d = new Date();
+  return d.getFullYear()+"-"+d.getMonth()+"-"+d.getDate();
+}
+
+let save = JSON.parse(localStorage.getItem("save") || "{}");
+
+if(save.day !== getDayKey()){
+  save = {
+    day:getDayKey(),
+    streak: save.streak || 0,
+    bestReaction:9999,
+    bestTap:0,
+    bestMemory:0
+  };
+  save.streak++;
+  localStorage.setItem("save", JSON.stringify(save));
+}
+
+document.getElementById("streak").innerText =
+"🔥 Streak: " + save.streak;
+
+document.getElementById("best").innerText =
+"🏆 Best Reaction: " + save.bestReaction + "ms";
+
+// ---------------- GAME ENGINE ----------------
+let mode = "";
+let startTime = 0;
+let waiting = false;
+
+let tapCount = 0;
+let tapActive = false;
+
+let sequence = [];
+let playerSeq = [];
+
+// ---------------- MAIN ----------------
+function startGame(type){
+  mode = type;
+
+  if(type === "reaction"){
+    reaction();
+  }
+  if(type === "tap"){
+    tap();
+  }
+  if(type === "memory"){
+    memory();
+  }
+}
+
+// ---------------- REACTION ----------------
+function reaction(){
+  screen.style.background = "#1b1e3a";
+  screen.innerText = "Wait for GREEN...";
+
+  waiting = true;
+  let delay = Math.random()*3000 + 1000;
+
+  setTimeout(()=>{
+    if(!waiting) return;
+
+    screen.style.background = "green";
+    screen.innerText = "TAP NOW!";
+    startTime = Date.now();
+  }, delay);
+}
+
+// ---------------- TAP ----------------
+function tap(){
+  tapCount = 0;
+  tapActive = true;
+
+  screen.style.background = "#1b1e3a";
+  screen.innerText = "Tap 12 times in 3 seconds!";
+
+  setTimeout(()=>{
+    tapActive = false;
+
+    screen.innerText = "You tapped: " + tapCount;
+
+    if(tapCount > save.bestTap){
+      save.bestTap = tapCount;
+      beep(800,0.1);
+    } else {
+      beep(300,0.1);
+    }
+
+    localStorage.setItem("save", JSON.stringify(save));
+  },3000);
+}
+
+// ---------------- MEMORY ----------------
+function memory(){
+  sequence = [];
+  playerSeq = [];
+
+  for(let i=0;i<5;i++){
+    sequence.push(Math.floor(Math.random()*4));
+  }
+
+  screen.innerText = "Watch carefully...";
+  let i=0;
+
+  let interval = setInterval(()=>{
+    screen.innerText = "Step " + (sequence[i]+1);
+    beep(200 + sequence[i]*200,0.1);
+    i++;
+
+    if(i>=sequence.length){
+      clearInterval(interval);
+      screen.innerText = "Repeat by tapping screen";
+    }
+  },600);
+}
+
+// ---------------- INPUT ----------------
+screen.onclick = ()=>{
+
+  // reaction mode
+  if(mode==="reaction" && screen.innerText==="TAP NOW!"){
+    let time = Date.now() - startTime;
+    screen.innerText = "Reaction: " + time + "ms";
+
+    if(time < save.bestReaction){
+      save.bestReaction = time;
+      beep(1000,0.1);
+    } else {
+      beep(300,0.1);
+    }
+
+    localStorage.setItem("save", JSON.stringify(save));
+  }
+
+  // early tap fail
+  if(mode==="reaction" && waiting && screen.innerText!=="TAP NOW!"){
+    screen.innerText = "Too early!";
+    waiting = false;
+    beep(200,0.2);
+  }
+
+  // tap mode
+  if(mode==="tap" && tapActive){
+    tapCount++;
+    beep(600,0.05);
+  }
+
+  // memory mode input
+  if(mode==="memory"){
+    let val = Math.floor(Math.random()*4);
+    playerSeq.push(val);
+
+    screen.innerText = "Input: " + playerSeq.length;
+
+    if(playerSeq.length === sequence.length){
+      let win = JSON.stringify(playerSeq) === JSON.stringify(sequence);
+
+      screen.innerText = win ? "Correct!" : "Wrong!";
+      beep(win ? 900 : 200,0.2);
+
+      if(win) save.bestMemory++;
+      localStorage.setItem("save", JSON.stringify(save));
+    }
+  }
+};
+
+</script>
+
+</body>
+</html>
